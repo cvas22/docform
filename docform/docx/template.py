@@ -812,6 +812,8 @@ class DocxTemplate(object):
     def map_headers_footers_xml(self, relKey, xml):
         part = self.docx._part.rels[relKey].target_part
         new_part = XmlPart.load(part.partname, part.content_type, xml, part.package)
+        # keep numbering after the body so a header logo can't reuse an id
+        self.fix_docpr_ids(new_part.element)
         for rId, rel in part.rels.items():
             new_part.load_rel(rel.reltype, rel._target, rel.rId, rel.is_external)
         self.docx._part.rels[relKey]._target = new_part
@@ -886,6 +888,7 @@ class DocxTemplate(object):
         self.render_properties(context, jinja_env)
 
         self.render_footnotes(context, jinja_env)
+        self.fix_footnotes_docpr_ids()
         self.drop_unreferenced_notes()
 
         # set rendered flag
@@ -1079,9 +1082,32 @@ class DocxTemplate(object):
 
     def fix_docpr_ids(self, tree):
         # some Ids may have some collisions : so renumbering all of them :
-        for elt in tree.xpath("//wp:docPr", namespaces=docx.oxml.ns.nsmap):
+        # iter() rather than xpath(): python-docx elements override xpath()
+        # and it doesn't take a namespaces argument there
+        for elt in tree.iter("{%s}docPr" % docx.oxml.ns.nsmap["wp"]):
             self.docx_ids_index += 1
             elt.attrib["id"] = str(self.docx_ids_index)
+
+    def fix_footnotes_docpr_ids(self):
+        """Renumber drawings in footnotes after the body, headers and footers.
+
+        Drawing ids have to be unique across the whole document, not just
+        within one part, so this keeps counting from where the others ended.
+        """
+        for part in self.docx.part.package.iter_parts():
+            if part.content_type != self.FOOTNOTES_CONTENT_TYPE:
+                continue
+            blob = part.blob
+            if b"docPr" not in blob:
+                continue
+            try:
+                tree = etree.fromstring(blob)
+            except etree.XMLSyntaxError:
+                continue
+            self.fix_docpr_ids(tree)
+            part._blob = etree.tostring(
+                tree, encoding="UTF-8", xml_declaration=True, standalone=True
+            )
 
     SHAPE_ANCHOR_IDS = (
         "{http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing}anchorId",
