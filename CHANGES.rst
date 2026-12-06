@@ -1,3 +1,32 @@
+1.1.0 (2026-12-05)
+------------------
+
+- Docform now needs Python 3.10 or newer, the oldest version CI tests.
+- ``render_async()`` and ``save_async()`` run a render or save in a worker thread so they don't
+  block an asyncio event loop.
+- ``new_subdoc()`` also takes a python-docx ``Document`` or a ``DocxTemplate``, and is faster
+  for documents already in memory.
+- ``replace_pic()`` can set the size of the new picture.
+- ``RichTextParagraph.add()`` takes ``rtl`` for right-to-left text.
+- ``get_undeclared_template_variables(nested=True)`` returns dotted paths like ``order.total``
+  instead of just ``order``.
+- Images in headers, footers and footnotes get drawing ids that are unique across the whole
+  document. Two headers with a logo each, or an image loop in a header, used to repeat ids.
+- Shapes and text boxes repeated by a loop get their own ids, so Word no longer reports the
+  file as corrupted.
+- Rendering large templates is linear again; templates with tens of thousands of variables
+  took minutes.
+- Tables without a ``w:tblGrid`` render instead of failing.
+- Tables no longer get narrower after ``{%tc for %}`` adds columns, since cell widths now follow
+  the resized grid, and a nested table no longer changes the grid of the table around it.
+- Cell properties stay in schema order after ``{% vm %}``, ``{% hm %}``, ``colspan`` and
+  ``cellbg``, which Word could reject.
+- Section breaks on a ``{%p %}`` tag paragraph are kept.
+- An empty ``RichText`` is falsy, so ``{% if rt %}`` works as expected.
+- ``\r\n`` and ``\r`` in values become line breaks, like ``\n``.
+- Docs for filters that return ``RichText`` or ``InlineImage``, and for multilevel list
+  numbering in subdocs.
+
 1.0.2 (2026-11-22)
 ------------------
 
