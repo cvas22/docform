@@ -661,6 +661,21 @@ def _grid_and_cell_widths(table):
     return grid, cells
 
 
+def test_table_without_grid_still_renders(tmp_path):
+    doc = Document()
+    table = doc.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "{{ name }}"
+    table.cell(1, 1).text = "x"
+    table._tbl.remove(table._tbl.tblGrid)
+    path = tmp_path / "nogrid.docx"
+    doc.save(str(path))
+
+    tpl = DocxTemplate(path)
+    tpl.render({"name": "Ada"})
+    out = saved(tpl)
+    assert [[c.text for c in r.cells] for r in out.tables[0].rows] == [["Ada", ""], ["", "x"]]
+
+
 def test_nested_table_does_not_change_outer_grid(tmp_path):
     doc = Document()
     outer = doc.add_table(rows=1, cols=2)

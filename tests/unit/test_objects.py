@@ -1,6 +1,8 @@
 import io
 from pathlib import Path
+import re
 import struct
+import zipfile
 import zlib
 
 import pytest
@@ -179,6 +181,101 @@ def test_inline_images_get_unique_ids(make_docx):
     ids = [el.get("id") for el in doc.element.body.iter("{*}docPr")]
     assert len(ids) == 3
     assert len(set(ids)) == 3
+
+
+def _docpr_ids(tpl):
+    """All wp:docPr ids in every part of the saved document."""
+    buf = io.BytesIO()
+    tpl.save(buf)
+    ids = []
+    with zipfile.ZipFile(buf) as z:
+        for name in z.namelist():
+            if name.startswith("word/") and name.endswith(".xml"):
+                ids += re.findall(rb'<wp:docPr[^>]*\bid="(\d+)"', z.read(name))
+    return ids
+
+
+def _png_file(tmp_path):
+    path = tmp_path / "logo.png"
+    path.write_bytes(PNG)
+    return str(path)
+
+
+def test_header_logos_and_body_images_get_unique_ids(tmp_path):
+    png = _png_file(tmp_path)
+    doc = Document()
+    section = doc.sections[0]
+    section.different_first_page_header_footer = True
+    section.header.paragraphs[0].add_run().add_picture(png, width=Mm(5))
+    section.first_page_header.paragraphs[0].add_run().add_picture(png, width=Mm(5))
+    section.footer.paragraphs[0].add_run().add_picture(png, width=Mm(5))
+    doc.add_paragraph().add_run().add_picture(png, width=Mm(5))
+    path = tmp_path / "logos.docx"
+    doc.save(str(path))
+
+    tpl = DocxTemplate(path)
+    tpl.render({})
+    ids = _docpr_ids(tpl)
+    assert len(ids) == 4
+    assert len(set(ids)) == 4
+
+
+def test_images_in_header_loop_get_unique_ids(make_docx):
+    tpl = DocxTemplate(
+        make_docx(["{{ evidence }}"], header="{% for i in logos %}{{ i }}{% endfor %}")
+    )
+    tpl.render({
+        "logos": [InlineImage(tpl, io.BytesIO(PNG)) for _ in range(3)],
+        "evidence": InlineImage(tpl, io.BytesIO(PNG)),
+    })
+    ids = _docpr_ids(tpl)
+    assert len(ids) == 4
+    assert len(set(ids)) == 4
+
+
+def test_header_image_id_does_not_clash_with_renumbered_body(tmp_path):
+    png = _png_file(tmp_path)
+    doc = Document()
+    doc.sections[0].header.paragraphs[0].add_run().add_picture(png, width=Mm(5))
+    # Word numbers drawings across the whole file, so a header image can
+    # already carry an id the body renumbering is about to hand out.
+    doc.sections[0].header._element.xpath(".//wp:docPr")[0].set("id", "1001")
+    doc.add_paragraph().add_run().add_picture(png, width=Mm(5))
+    path = tmp_path / "clash.docx"
+    doc.save(str(path))
+
+    tpl = DocxTemplate(path)
+    tpl.render({})
+    ids = _docpr_ids(tpl)
+    assert len(ids) == 2
+    assert len(set(ids)) == 2
+
+
+def test_footnote_drawing_gets_unique_id(tmp_path):
+    png = _png_file(tmp_path)
+    src = Path(__file__).resolve().parents[1] / "templates" / "footnotes_tpl.docx"
+    path = tmp_path / "footnote.docx"
+    drawing = (
+        '<w:r><w:drawing><wp:inline><wp:extent cx="1" cy="1"/>'
+        '<wp:docPr id="1001" name="Picture 1"/></wp:inline></w:drawing></w:r>'
+    )
+    with zipfile.ZipFile(str(src)) as zin, zipfile.ZipFile(str(path), "w") as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "word/footnotes.xml":
+                text = data.decode("utf-8")
+                cut = text.rindex("</w:p>")
+                data = (text[:cut] + drawing + text[cut:]).encode("utf-8")
+            zout.writestr(item, data)
+    doc = Document(str(path))
+    doc.add_paragraph().add_run().add_picture(png, width=Mm(5))
+    doc.save(str(path))
+
+    tpl = DocxTemplate(path)
+    tpl.render({"a_jinja_variable": "x"})
+    ids = _docpr_ids(tpl)
+    assert len(ids) == 2
+    assert len(set(ids)) == 2
 
 
 def test_subdoc(make_docx):
