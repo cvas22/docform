@@ -659,6 +659,8 @@ In order to get the missing variables after rendering use ::
 
 **IMPORTANT** : If `context` is not passed, you will get a set with all keys you need, e.g. to be prompted to a user or written in a file for manual processing.
 
+Docform checks the document body, headers, footers and footnotes for variables.
+
 By default only the top-level names are returned, so ``{{ customer.address.city }}`` gives ``customer``.
 Pass ``nested=True`` to follow attribute and key lookups and get dotted paths instead ::
 

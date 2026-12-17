@@ -1,6 +1,7 @@
 Unreleased
 ----------
 
+- Template variable discovery now includes footnotes.
 - ``Listing`` accepts ``bytes`` like ``RichText`` does, instead of raising ``TypeError``.
 
 Unreleased

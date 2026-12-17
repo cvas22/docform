@@ -899,3 +899,12 @@ def test_render_swaps_in_one_document_root(make_docx):
     assert [p.text for p in tpl.docx.paragraphs] == ["one", "two"]
     assert table_rows(tpl.docx) == [["three"]]
     assert body_text(saved(tpl)) == ["one", "two"]
+
+
+def test_undeclared_variables_in_footnotes(tmp_path):
+    path = _footnote_doc(tmp_path, [("{{ name }}", 1)], {1: "{{ order.total }}"})
+    tpl = DocxTemplate(path)
+    assert tpl.get_undeclared_template_variables() == {"name", "order"}
+    assert tpl.get_undeclared_template_variables(
+        context={"name": "Ada"}, nested=True
+    ) == {"order.total"}
