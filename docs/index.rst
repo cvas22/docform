@@ -316,6 +316,61 @@ There is a special case when you want to change the background color of a table 
 
 `<var>` must contain the color's hexadecimal code *without* the hash sign
 
+Grouped column headers
+~~~~~~~~~~~~~~~~~~~~~~
+
+Use nested ``{%tc for ... %}`` loops to put one heading over a group of
+columns. In the heading row, ``{% hm %}`` keeps the first cell from the
+inner loop and spans the columns produced by that loop. In the second row,
+omit ``{% hm %}`` to keep one cell per child.
+
+Create a table with two rows and six cells per row in ``template.docx``.
+Use one cell per entry; the cells with control tags are removed from both
+rows at render time.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Cell
+     - Heading row
+     - Detail row
+   * - 1
+     - Region
+     - Office
+   * - 2
+     - ``{%tc for group in groups %}``
+     - ``{%tc for group in groups %}``
+   * - 3
+     - ``{%tc for office in group['offices'] %}``
+     - ``{%tc for office in group['offices'] %}``
+   * - 4
+     - ``{% hm %}{{ group['name'] }}``
+     - ``{{ office }}``
+   * - 5
+     - ``{%tc endfor %}``
+     - ``{%tc endfor %}``
+   * - 6
+     - ``{%tc endfor %}``
+     - ``{%tc endfor %}``
+
+Render both rows from the same groups::
+
+   from docform import DocxTemplate
+
+   groups = [
+       {"name": "North", "offices": ["Albany", "Boston"]},
+       {"name": "South", "offices": ["Austin", "Miami", "Tampa"]},
+   ]
+   template = DocxTemplate("template.docx")
+   template.render({"groups": groups}, autoescape=True)
+   template.save("grouped-columns.docx")
+
+The North heading spans two offices and South spans three. An empty group
+adds no cells. Each office in this template occupies one grid column. If an
+iteration emits several cells or cells of different spans, don't assume the
+heading covers them all: ``{% hm %}`` multiplies the heading cell's existing
+span by the inner loop length, not by the widths of the cells below it.
+
 .. _RichText:
 
 RichText
