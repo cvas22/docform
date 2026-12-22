@@ -21,6 +21,8 @@ class Listing(object):
         # If not a string : cast to string (ex: int, dict etc...)
         if not isinstance(text, (str, bytes)):
             text = str(text)
+        if isinstance(text, bytes):
+            text = text.decode("utf-8", errors="ignore")
         self.xml = escape(text)
 
     def __unicode__(self):
