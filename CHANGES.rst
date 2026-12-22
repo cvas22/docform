@@ -1,6 +1,11 @@
 Unreleased
 ----------
 
+- ``Listing`` accepts ``bytes`` like ``RichText`` does, instead of raising ``TypeError``.
+
+Unreleased
+----------
+
 - Regional fonts on ``RichText`` runs no longer produce duplicate Word font attributes
   for the ``ascii:``, ``hAnsi:``, and ``cs:`` prefixes.
 - Named pictures can be replaced and saved without rendering the template text.
