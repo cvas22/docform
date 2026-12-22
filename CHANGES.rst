@@ -1,5 +1,5 @@
-Unreleased
-----------
+1.1.1 (2026-12-21)
+------------------
 
 - Regional fonts on ``RichText`` runs no longer produce duplicate Word font attributes
   for the ``ascii:``, ``hAnsi:``, and ``cs:`` prefixes.
@@ -7,12 +7,11 @@ Unreleased
 - Repeating a horizontally merged table cell now creates enough grid columns
   for its full span.
 - Replacing media or embedded files now preserves existing files beside the output document.
-- Render the Keywords document property so Word fields retain filled values after refresh.
   The final archive rewrite also copies unchanged members in chunks to reduce peak memory.
+- Render the Keywords document property so Word fields retain filled values after refresh.
 - Rendering a loop that repeats a Word bookmark no longer rescans all preceding
   bookmark markers for each copy.
 - Jinja template errors include the document part and its generated line when available.
-
 - Numeric zeros passed to ``RichText`` and ``RichTextParagraph`` no longer disappear.
 - Rendering plain text without listing controls no longer rebuilds each paragraph and run.
 

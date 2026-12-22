@@ -3,7 +3,7 @@
 Docform: fill document templates with data.
 """
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 
 # flake8: noqa
 from .docx import InlineImage, Listing, RichText, R, RichTextParagraph, RP
