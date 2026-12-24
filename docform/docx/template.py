@@ -1567,6 +1567,10 @@ class DocxTemplate(object):
                     _xml = self.xml_to_string(parse_xml(val.target_part.blob))
                     xml += self.patch_xml(_xml)
 
+        for part in temp_doc.part.package.iter_parts():
+            if part.content_type == self.FOOTNOTES_CONTENT_TYPE:
+                xml += self.patch_xml(part.blob.decode("utf-8"))
+
         if jinja_env:
             env = jinja_env
         else:
