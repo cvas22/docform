@@ -357,6 +357,25 @@ def test_header_docproperty_matches_its_stored_value(tmp_path):
     assert out.core_properties.keywords == "01/01/2011"
 
 
+def test_keywords_missing_from_the_template_stay_missing(tmp_path):
+    # Word leaves Keywords out of a document that doesn't use it, while
+    # python-docx's default template has it, empty
+    doc = Document()
+    doc.add_paragraph("{{ x }}")
+    doc.core_properties.title = "Report {{ x }}"
+    props = doc.core_properties._element
+    for el in props.findall(qn("cp:keywords")):
+        props.remove(el)
+    path = tmp_path / "no-keywords.docx"
+    doc.save(path)
+
+    tpl = DocxTemplate(path)
+    tpl.render({"x": "42"})
+    out = saved(tpl).core_properties
+    assert out.title == "Report 42"
+    assert out._element.find(qn("cp:keywords")) is None
+
+
 UNSAFE_EXPR = "{{ cycler.__init__.__globals__.os.name }}"
 
 
