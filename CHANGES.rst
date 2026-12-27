@@ -1,27 +1,25 @@
-Unreleased
-----------
+1.2.0 (2026-12-27)
+------------------
 
-- ``render_many()`` renders the template once per context into one document, each copy on a new page (#59).
+- ``render_many()`` renders the template once per context into one document,
+  each copy on a new page (#59).
+- Jinja template errors include the document part and its generated line when available.
 - Template variable discovery now includes footnotes.
 - ``Listing`` accepts ``bytes`` like ``RichText`` does, instead of raising ``TypeError``.
-
-Unreleased
-----------
-
+- Numeric zeros passed to ``RichText`` and ``RichTextParagraph`` no longer disappear.
 - Regional fonts on ``RichText`` runs no longer produce duplicate Word font attributes
   for the ``ascii:``, ``hAnsi:``, and ``cs:`` prefixes.
-- Named pictures can be replaced and saved without rendering the template text.
 - Repeating a horizontally merged table cell now creates enough grid columns
   for its full span.
-- Replacing media or embedded files now preserves existing files beside the output document.
-- Render the Keywords document property so Word fields retain filled values after refresh.
-  The final archive rewrite also copies unchanged members in chunks to reduce peak memory.
+- Render the Keywords document property so Word fields keep their filled values after refresh.
+- Named pictures can be replaced and saved without rendering the template text.
+- Replacing media or embedded files now preserves existing files beside the output document,
+  and copies unchanged archive members in chunks to reduce peak memory.
 - Rendering a loop that repeats a Word bookmark no longer rescans all preceding
   bookmark markers for each copy.
-- Jinja template errors include the document part and its generated line when available.
-
-- Numeric zeros passed to ``RichText`` and ``RichTextParagraph`` no longer disappear.
 - Rendering plain text without listing controls no longer rebuilds each paragraph and run.
+- Docs for the styles ``RichText`` accepts, vertical merges across nested table loops,
+  and grouped column headers with nested loops.
 
 1.1.0 (2026-12-05)
 ------------------
