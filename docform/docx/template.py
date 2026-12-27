@@ -736,6 +736,11 @@ class DocxTemplate(object):
 
         for prop in properties:
             initial = getattr(self.docx.core_properties, prop)
+            # Setting a property creates its element. Keywords is rendered
+            # since 1.2.0, so leave it out when the template has none, like
+            # before. The others have always been written, even empty.
+            if prop == "keywords" and not initial:
+                continue
             template = jinja_env.from_string(initial)
             rendered = template.render(context)
             setattr(self.docx.core_properties, prop, rendered)
