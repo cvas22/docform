@@ -1,6 +1,7 @@
 Unreleased
 ----------
 
+- ``render_many()`` renders the template once per context into one document, each copy on a new page (#59).
 - Template variable discovery now includes footnotes.
 - ``Listing`` accepts ``bytes`` like ``RichText`` does, instead of raising ``TypeError``.
 

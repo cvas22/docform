@@ -5,17 +5,23 @@ Created : 2015-03-12
 from __future__ import annotations
 
 from os import PathLike
-from typing import TYPE_CHECKING, Any, Optional, IO, Union, Dict, Set
-from copy import copy
+from typing import TYPE_CHECKING, Any, Optional, IO, Union, Dict, Iterable, Set
+from copy import copy, deepcopy
 import asyncio
 import functools
 import io
 from lxml import etree
 from docx import Document
+from docx.enum.section import WD_SECTION
+from docx.enum.text import WD_BREAK
 from docx.opc.oxml import parse_xml
 from docx.opc.part import XmlPart
 import docx.oxml.ns
+from docx.oxml import OxmlElement
+from docx.oxml.numbering import CT_Num
+from docx.oxml.ns import qn
 from docx.opc.constants import CONTENT_TYPE as CT, RELATIONSHIP_TYPE as REL_TYPE
+from docx.text.paragraph import Paragraph
 from jinja2 import Environment, meta, nodes
 from jinja2.sandbox import SandboxedEnvironment
 from jinja2.exceptions import TemplateError
@@ -110,6 +116,113 @@ def _context_has_path(context, path):
             except Exception:
                 return False
     return True
+
+
+class _ListRestarter:
+    """Give each repeated copy of the body its own numbered lists, starting over.
+
+    render_many() puts the same template body in the document several times.
+    Without this, a numbered list would keep counting from one copy to the
+    next, since every copy points at the same w:num.
+    """
+
+    def __init__(self, document):
+        try:
+            self.numbering = document.part.part_related_by(REL_TYPE.NUMBERING).element
+        except KeyError:
+            self.numbering = None
+            return
+        self.nums = {num.numId: num for num in self.numbering.findall(qn("w:num"))}
+        self.next_id = max(self.nums, default=0) + 1
+        self.styles = {
+            style.get(qn("w:styleId")): style
+            for style in document.styles.element.findall(qn("w:style"))
+        }
+
+    @staticmethod
+    def _val(parent, name):
+        child = None if parent is None else parent.find(qn(name))
+        return None if child is None else child.get(qn("w:val"))
+
+    def _style_numbering(self, style_id):
+        """Return the (numId, ilvl, indent) a paragraph style sets, through basedOn."""
+        num_id = level = indent = None
+        seen = set()
+        current = style_id
+        while current in self.styles and current not in seen:
+            seen.add(current)
+            style = self.styles[current]
+            p_pr = style.find(qn("w:pPr"))
+            if p_pr is not None:
+                num_pr = p_pr.find(qn("w:numPr"))
+                if num_id is None:
+                    # An indent set at or below the style that sets the
+                    # numbering wins over the indent of the list level.
+                    if indent is None:
+                        indent = p_pr.find(qn("w:ind"))
+                    num_id = self._val(num_pr, "w:numId")
+                if level is None:
+                    level = self._val(num_pr, "w:ilvl")
+            current = self._val(style, "w:basedOn")
+        return num_id, level or "0", indent
+
+    def _restarted(self, num_id):
+        """Add a copy of list num_id that starts over, and return its id."""
+        source = self.nums[num_id]
+        abstract_id = source.abstractNumId.val
+        num = CT_Num.new(self.next_id, abstract_id)
+        self.next_id += 1
+        overrides = {
+            override.get(qn("w:ilvl")): deepcopy(override)
+            for override in source.findall(qn("w:lvlOverride"))
+        }
+        starts = {}
+        for abstract in self.numbering.findall(qn("w:abstractNum")):
+            if abstract.get(qn("w:abstractNumId")) == str(abstract_id):
+                for level in abstract.findall(qn("w:lvl")):
+                    starts[level.get(qn("w:ilvl"))] = self._val(level, "w:start")
+        for index in range(9):
+            ilvl = str(index)
+            override = overrides.get(ilvl)
+            if override is None:
+                num.add_lvlOverride(index).add_startOverride(int(starts.get(ilvl) or 1))
+                continue
+            if override.find(qn("w:startOverride")) is None:
+                start = OxmlElement("w:startOverride")
+                level_start = self._val(override.find(qn("w:lvl")), "w:start")
+                start.set(qn("w:val"), level_start or starts.get(ilvl) or "1")
+                override.insert(0, start)
+            num.append(override)
+        self.numbering._insert_num(num)
+        return num.numId
+
+    def restart(self, body):
+        if self.numbering is None:
+            return
+        new_ids = {}
+        for p_pr in body.iter(qn("w:pPr")):
+            num_pr = p_pr.find(qn("w:numPr"))
+            num_id = self._val(num_pr, "w:numId")
+            level = self._val(num_pr, "w:ilvl")
+            indent = None
+            if num_id is None:
+                num_id, style_level, indent = self._style_numbering(
+                    self._val(p_pr, "w:pStyle")
+                )
+                level = level or style_level
+            # numId 0 switches numbering off, and isn't in self.nums
+            if num_id is None or int(num_id) not in self.nums:
+                continue
+            old_id = int(num_id)
+            if old_id not in new_ids:
+                new_ids[old_id] = self._restarted(old_id)
+            num_pr = p_pr.get_or_add_numPr()
+            num_pr.get_or_add_ilvl().val = int(level or 0)
+            num_pr.get_or_add_numId().val = new_ids[old_id]
+            # Numbering set on the paragraph brings the list level's indent,
+            # so keep the one the style had.
+            if indent is not None and p_pr.find(qn("w:ind")) is None:
+                p_pr._insert_ind(deepcopy(indent))
 
 
 class DocxTemplate(object):
@@ -884,13 +997,7 @@ class DocxTemplate(object):
     ) -> None:
         # init template working attributes
         self.render_init()
-
-        # Templates run in a sandbox unless the caller passes their own
-        # environment, e.g. jinja2.Environment() for trusted templates.
-        if jinja_env is None:
-            jinja_env = SandboxedEnvironment(autoescape=autoescape)
-        elif autoescape:
-            jinja_env.autoescape = autoescape
+        jinja_env = self._get_jinja_env(jinja_env, autoescape)
 
         # Body
         xml_src = self.build_xml(context, jinja_env)
@@ -901,6 +1008,167 @@ class DocxTemplate(object):
 
         # fix docPr ID's
         self.fix_docpr_ids(tree)
+
+        self._finish_render(tree, context, jinja_env)
+
+    def render_many(
+        self,
+        contexts: Iterable[Dict[str, Any]],
+        jinja_env: Optional[Environment] = None,
+        autoescape: bool = False,
+        page_break: bool = True,
+    ) -> None:
+        """Render the template once per context, all into the same document.
+
+        The template is a plain single copy, it needs no loop. Each copy
+        starts on a new page, unless page_break is False. Numbered lists start
+        over in each copy, and footnotes are filled with the copy's context.
+
+        Headers, footers and document properties exist once for the whole
+        document, so they are rendered with the first context. A bookmark is
+        kept only in the first copy.
+        """
+        contexts = list(contexts)
+        if not contexts:
+            raise ValueError("render_many() needs at least one context")
+
+        self.render_init()
+        jinja_env = self._get_jinja_env(jinja_env, autoescape)
+
+        xml_src = self.patch_xml(self.get_xml())
+        bodies = []
+        for context in contexts:
+            xml = self.render_xml_part(xml_src, self.docx._part, context, jinja_env)
+            tree = self.fix_tables(xml)
+            self.fix_cell_properties(tree)
+            self.fix_docpr_ids(tree)
+            # reparse with python-docx's parser to get its element classes
+            bodies.append(docx.oxml.parse_xml(etree.tostring(tree)))
+
+        self._render_notes_per_copy(bodies, contexts, jinja_env)
+        lists = _ListRestarter(self.docx)
+        for body in bodies[1:]:
+            lists.restart(body)
+        for previous, body in zip(bodies, bodies[1:]):
+            self._separate_copies(previous, body, page_break)
+
+        # Moving elements between lxml documents is slow, so join the XML
+        # instead. The copies come from the same template body, so their root
+        # elements declare the same namespaces.
+        parts = [etree.tostring(body, encoding="unicode") for body in bodies]
+        xml = "".join(
+            [parts[0][: parts[0].index(">") + 1]]
+            + [part[part.index(">") + 1: part.rindex("</")] for part in parts]
+            + [parts[0][parts[0].rindex("</"):]]
+        )
+        self._finish_render(
+            etree.fromstring(xml), contexts[0], jinja_env, footnotes_done=True
+        )
+
+    @staticmethod
+    def _separate_copies(previous, body, page_break):
+        """End the previous copy and start the next one on a new page."""
+        # Only the last copy keeps the body's final section properties
+        last_section = previous.find(qn("w:sectPr"))
+        if last_section is not None:
+            previous.remove(last_section)
+        # Word would join a table here with one at the start of the next copy
+        if len(previous) == 0 or previous[-1].tag == qn("w:tbl"):
+            previous.append(OxmlElement("w:p"))
+
+        sections = body.xpath("./w:p/w:pPr/w:sectPr")
+        if sections and last_section is not None:
+            # A section's settings come at its end. Without a section break
+            # here, the end of this copy would get the page setup of the
+            # first section of the next one.
+            last = previous[-1]
+            if last.tag != qn("w:p") or last.xpath("./w:pPr/w:sectPr"):
+                last = OxmlElement("w:p")
+                previous.append(last)
+            last.set_sectPr(last_section)
+            if not page_break:
+                sections[0].start_type = WD_SECTION.CONTINUOUS
+            elif sections[0].start_type in (WD_SECTION.CONTINUOUS, WD_SECTION.NEW_COLUMN):
+                sections[0].start_type = WD_SECTION.NEW_PAGE
+            return
+
+        if not page_break:
+            return
+        first = next(
+            (el for el in body if el.tag in (qn("w:p"), qn("w:tbl"), qn("w:sdt"))), None
+        )
+        if first is not None and first.tag == qn("w:tbl"):
+            # Word breaks before a table whose first paragraph says so
+            first = next(iter(first.xpath("./w:tr[1]/w:tc[1]/w:p[1]")), None)
+        if first is not None and first.tag == qn("w:p"):
+            # Unlike a page break run, this doesn't leave an empty page behind
+            # when the previous copy fills its last page.
+            Paragraph(first, None).paragraph_format.page_break_before = True
+        else:
+            paragraph = OxmlElement("w:p")
+            body.insert(0, paragraph)
+            Paragraph(paragraph, None).add_run().add_break(WD_BREAK.PAGE)
+
+    def _render_notes_per_copy(self, bodies, contexts, jinja_env):
+        """Give each copy its own footnotes and endnotes.
+
+        Footnotes are rendered with the context of their copy. Endnotes aren't
+        rendered, as in render(), but each copy still needs its own, since a
+        note can only be referenced once.
+        """
+        kinds = (
+            (self.FOOTNOTES_CONTENT_TYPE, "footnote"),
+            (self.ENDNOTES_CONTENT_TYPE, "endnote"),
+        )
+        for part in list(self.docx.part.package.iter_parts()):
+            for content_type, kind in kinds:
+                if part.content_type != content_type:
+                    continue
+                source = part.blob
+                if isinstance(source, bytes):
+                    source = source.decode("utf-8")
+                if kind == "footnote":
+                    source = self.patch_xml(source)
+                merged = None
+                next_id = 1
+                for body, context in zip(bodies, contexts):
+                    xml = source
+                    if kind == "footnote":
+                        xml = self.render_xml_part(source, part, context, jinja_env)
+                    root = etree.fromstring(xml.encode("utf-8"))
+                    notes = root.findall(qn("w:" + kind))
+                    if merged is None:
+                        merged = root
+                        next_id = max((int(n.get(qn("w:id"))) for n in notes), default=0) + 1
+                        continue
+                    new_ids = {}
+                    for note in notes:
+                        # separator and continuation notes have a type, and are shared
+                        if note.get(qn("w:type"), "normal") != "normal":
+                            continue
+                        new_ids[note.get(qn("w:id"))] = str(next_id)
+                        note.set(qn("w:id"), str(next_id))
+                        next_id += 1
+                        merged.append(note)
+                    for ref in body.iter(qn("w:%sReference" % kind)):
+                        old_id = ref.get(qn("w:id"))
+                        ref.set(qn("w:id"), new_ids.get(old_id, old_id))
+                part._blob = etree.tostring(
+                    merged, xml_declaration=True, encoding="UTF-8", standalone=True
+                )
+
+    @staticmethod
+    def _get_jinja_env(jinja_env, autoescape):
+        # Templates run in a sandbox unless the caller passes their own
+        # environment, e.g. jinja2.Environment() for trusted templates.
+        if jinja_env is None:
+            return SandboxedEnvironment(autoescape=autoescape)
+        if autoescape:
+            jinja_env.autoescape = autoescape
+        return jinja_env
+
+    def _finish_render(self, tree, context, jinja_env, footnotes_done=False):
+        """Put the rendered body in the document and render the other parts."""
         self.fix_shape_ids(tree)
 
         # Replace body xml tree
@@ -919,7 +1187,8 @@ class DocxTemplate(object):
 
         self.render_properties(context, jinja_env)
 
-        self.render_footnotes(context, jinja_env)
+        if not footnotes_done:
+            self.render_footnotes(context, jinja_env)
         self.fix_footnotes_docpr_ids()
         self.drop_unreferenced_notes()
 

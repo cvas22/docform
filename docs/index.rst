@@ -708,6 +708,34 @@ methods like ``replace_media()``, ``replace_embedded()`` and/or ``replace_zipnam
 during multiple rendering, you will have to call ``reset_replacements()``
 at rendering loop start.
 
+One document from several contexts
+++++++++++++++++++++++++++++++++++
+
+To reuse a template several times in one document, for example one page per article, pass a list of contexts to
+``render_many()``. The template stays a plain single-article template, it needs no loop::
+
+    from docform import DocxTemplate
+
+    contexts = [
+        {'title': 'Title of 1st article', 'text': 'Brilliant text of the 1st article'},
+        {'title': 'Title of 2nd article', 'text': 'The text of the 2nd article'},
+    ]
+
+    tpl = DocxTemplate('template.docx')
+    tpl.render_many(contexts)
+    tpl.save('articles.docx')
+
+Each copy starts on a new page. Use ``page_break=False`` to let the copies follow each other instead.
+``jinja_env`` and ``autoescape`` work as in ``render()``.
+
+Numbered lists start over in each copy, and footnotes are filled with the copy's own context.
+Some things are shared by the whole document:
+
+- Headers, footers and document properties are rendered with the first context.
+- A bookmark is kept only in the first copy, so cross-references in the other copies point there.
+- ``replace_pic()`` and the other replacement methods apply to every copy. Use an ``InlineImage`` in the contexts
+  for a different picture in each.
+
 
 
 Microsoft Word 2016 special cases
