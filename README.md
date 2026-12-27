@@ -156,10 +156,6 @@ If you use Docform in research, please cite it. GitHub's "Cite this repository" 
 
 Docform is maintained by [Srinivas Chippagiri](https://github.com/cvas22).
 
-## Credits
-
-Docform started as a fork of [python-docx-template](https://github.com/elapouya/python-docx-template) by Eric Lapouyade and builds on [python-docx](https://github.com/python-openxml/python-docx) and [Jinja2](https://github.com/pallets/jinja).
-
 ## License
 
 [LGPL-2.1](LICENSE.txt).
