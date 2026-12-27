@@ -12,6 +12,12 @@ To install using pip::
 
     pip install docform
 
+First, create a Word document and put Jinja2 placeholders such as
+``{{ company_name }}`` directly in the document wherever the data should go.
+Save it as ``my_word_template.docx``. For example, the document could contain::
+
+    Offer for {{ company_name }}
+
 Usage::
 
     from docform import DocxTemplate
