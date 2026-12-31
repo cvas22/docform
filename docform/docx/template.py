@@ -39,6 +39,8 @@ import shutil
 import tempfile
 import zipfile
 
+from .footnote import add_footnotes
+
 if TYPE_CHECKING:
     from .subdoc import Subdoc
 
@@ -237,6 +239,7 @@ class DocxTemplate(object):
 
     def __init__(self, template_file: Union[IO[bytes], str, PathLike]) -> None:
         self.template_file = template_file
+        self._pending_footnotes: dict[str, str] | None = None
         self.reset_replacements()
         self.pic_map = {}
         self.docx = None
@@ -275,6 +278,7 @@ class DocxTemplate(object):
     def render_init(self):
         self.init_docx()
         self.pic_map = {}
+        self._pending_footnotes = {}
         self.current_rendering_part = None
         self.docx_ids_index = 1000
         self.is_saved = False
@@ -1174,6 +1178,9 @@ class DocxTemplate(object):
 
     def _finish_render(self, tree, context, jinja_env, footnotes_done=False):
         """Put the rendered body in the document and render the other parts."""
+        # Only the body can contain references to new footnotes.
+        pending = self._pending_footnotes
+        self._pending_footnotes = None
         self.fix_shape_ids(tree)
 
         # Replace body xml tree
@@ -1196,6 +1203,8 @@ class DocxTemplate(object):
             self.render_footnotes(context, jinja_env)
         self.fix_footnotes_docpr_ids()
         self.drop_unreferenced_notes()
+        if pending:
+            add_footnotes(self.docx, pending)
 
         # set rendered flag
         self.is_rendered = True

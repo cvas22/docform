@@ -2,6 +2,7 @@
 """Word (.docx) templates."""
 
 # flake8: noqa
+from .footnote import Footnote
 from .inline_image import InlineImage
 from .listing import Listing
 from .richtext import RichText, R, RichTextParagraph, RP
