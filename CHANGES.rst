@@ -1,3 +1,8 @@
+Unreleased
+----------
+
+- Insert plain-text footnotes from the render context with ``Footnote(tpl, text)`` (#142).
+
 1.2.0 (2026-12-27)
 ------------------
 

@@ -462,6 +462,29 @@ You just have to specify the template object, the image file path and optionally
 For height and width you have to use millimeters (Mm), inches (Inches) or points(Pt) class.
 Please see tests/inline_image.py for an example.
 
+Footnotes
+---------
+
+Put a regular variable where you want Word to display a footnote number,
+for example ``The survey ran in May{{ source }}.`` Pass a ``Footnote`` with
+the text to print at the bottom of the page.
+
+.. code-block:: python
+
+   from docform import DocxTemplate, Footnote
+
+   tpl = DocxTemplate("report.docx")
+   tpl.render({"source": Footnote(tpl, "Survey methods, appendix A.")})
+   tpl.save("result.docx")
+
+Each use gets its own footnote, including in loops and in ``render_many()``.
+Word numbers these alongside any footnotes already in the template.
+The supplied text is plain text. Tabs and line breaks are preserved, and
+Jinja expressions in the text stay literal.
+
+Use the variable in a body paragraph or table cell. Word does not allow
+footnote references in headers, footers or other footnotes.
+
 Sub-documents
 -------------
 
